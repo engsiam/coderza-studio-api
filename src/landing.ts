@@ -62,6 +62,18 @@ const LANDING_HTML = `<!DOCTYPE html>
   .console button{background:transparent;color:var(--codeink);border:1px solid #4a5064;padding:9px 16px;font-size:14px;cursor:pointer}
   .console button:hover{border-color:#f0b429;color:#f0b429}
   pre{font-family:'SF Mono',Consolas,monospace;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto;color:#c9e7c5}
+  .tokenbox{background:var(--card);border:1.5px solid var(--ink);border-top:4px solid var(--accent);padding:22px;margin-top:26px;max-width:760px}
+  .tokenbox h3{font-size:20px;font-weight:normal;margin-bottom:6px}
+  .tokenbox p{font-size:15px;color:#3c4048;margin-bottom:14px}
+  .tokenbox .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .tokenbox button{font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;padding:12px 22px;border:1.5px solid var(--accent);background:var(--accent);color:#fff;font-size:15px;cursor:pointer}
+  .tokenbox button:hover{background:var(--ink);border-color:var(--ink)}
+  .tokenbox button:disabled{opacity:.55;cursor:wait}
+  .tokenbox button.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
+  .tokenbox button.ghost:hover{background:var(--ink);color:#fff}
+  .tokenval{display:none;margin-top:14px;background:var(--code);color:#c9e7c5;font-family:'SF Mono',Consolas,monospace;font-size:12.5px;line-height:1.5;padding:14px;word-break:break-all}
+  .tokenmsg{font-family:-apple-system,sans-serif;font-size:14px;color:var(--accent2)}
+  .tokenmsg.err{color:var(--accent)}
   .arch{font-family:'SF Mono',Consolas,monospace;font-size:13px;background:#fff;border:1px solid var(--line);padding:20px;overflow-x:auto;white-space:pre;line-height:1.6}
   footer{border-top:3px double var(--ink);padding:26px 24px;text-align:center;font-size:15px}
   footer a{color:var(--accent)}
@@ -88,6 +100,18 @@ const LANDING_HTML = `<!DOCTYPE html>
       <a class="btn primary" href="/api/docs">Open Swagger docs</a>
       <a class="btn" href="#try">Try the live API</a>
       <a class="btn" href="/api/health">GET /api/health</a>
+    </div>
+    <div class="tokenbox">
+      <h3>Testing in Swagger? Get a demo token</h3>
+      <p>One click logs you in as the demo admin (<code>admin@coderza.demo</code>) and shows a
+      ready-to-use JWT. Copy it, then paste it in
+      <a href="/api/docs" style="color:var(--accent)">Swagger &rarr; Authorize</a> to unlock every endpoint.</p>
+      <div class="row">
+        <button id="tokenBtn" onclick="getDemoToken()">Get Demo Token</button>
+        <button id="copyBtn" class="ghost" onclick="copyDemoToken()" style="display:none">Copy token</button>
+        <span id="tokenMsg" class="tokenmsg"></span>
+      </div>
+      <div id="tokenVal" class="tokenval"></div>
     </div>
   </div>
 
@@ -192,6 +216,49 @@ const LANDING_HTML = `<!DOCTYPE html>
       user: data.user, tokenType: data.tokenType, expiresIn: data.expiresIn,
       accessToken: token ? token.slice(0, 42) + '…' : null
     });
+  }
+  async function getDemoToken() {
+    var btn = document.getElementById('tokenBtn');
+    var msg = document.getElementById('tokenMsg');
+    var box = document.getElementById('tokenVal');
+    var copyBtn = document.getElementById('copyBtn');
+    btn.disabled = true; btn.textContent = 'Getting token…';
+    msg.className = 'tokenmsg'; msg.textContent = '';
+    try {
+      var res = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@coderza.demo', password: 'Admin@123' })
+      });
+      var data = await res.json();
+      if (!res.ok || !data.accessToken) { throw new Error('Login failed (' + res.status + ')'); }
+      token = data.accessToken;
+      box.textContent = token;
+      box.style.display = 'block';
+      copyBtn.style.display = 'inline-block';
+      msg.textContent = 'Token ready (valid 15 min) — copy it and paste in Swagger → Authorize.';
+      btn.textContent = 'Get a fresh token';
+    } catch (e) {
+      msg.className = 'tokenmsg err';
+      msg.textContent = 'Could not get a token — the demo may be waking up. Wait a few seconds and try again.';
+      btn.textContent = 'Get Demo Token';
+    } finally {
+      btn.disabled = false;
+    }
+  }
+  async function copyDemoToken() {
+    var msg = document.getElementById('tokenMsg');
+    try {
+      await navigator.clipboard.writeText(token);
+      msg.className = 'tokenmsg';
+      msg.textContent = 'Copied! Now open Swagger → Authorize and paste it.';
+    } catch (e) {
+      var range = document.createRange();
+      range.selectNodeContents(document.getElementById('tokenVal'));
+      var sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(range);
+      msg.className = 'tokenmsg';
+      msg.textContent = 'Token selected — press Ctrl+C, then paste in Swagger → Authorize.';
+    }
   }
   async function demoGet(path, isPublic) {
     if (!token && !isPublic) { await demoLogin(); }
